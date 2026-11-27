@@ -1,0 +1,55 @@
+# =============================================================================
+# Nginx 配置示例（请合并到你已有的 server 块中，不要覆盖现有网站配置）
+#
+# 前置说明：
+#   - FastAPI 只监听 127.0.0.1:8000，由 Nginx 反向代理。
+#   - 80 端口已被现有网站使用，请把下面的 location 加入现有 server 块。
+#   - /api/v1/admin 只允许 Tailscale 网段访问。
+#   - 图片目录由 Nginx 直接提供，不经过 FastAPI。
+# =============================================================================
+
+# ---------- 后台管理接口：只允许 Tailscale / 本机 ----------
+# 注意 location 的匹配优先级：^~ 前缀匹配优先于普通 /api/v1/ 前缀。
+location ^~ /api/v1/admin/ {
+    # Tailscale 的 IPv4 网段；如果你的 Tailscale 使用 IPv6，请追加对应的 IPv6 网段
+    allow 100.64.0.0/10;
+    allow 127.0.0.1;
+    deny all;
+
+    proxy_pass http://127.0.0.1:8000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    # 直接覆盖而不是追加，避免客户端伪造 X-Forwarded-For 绕过 IP 白名单
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    # 上传接口需要放行略大于 5MB 的请求
+    client_max_body_size 6m;
+}
+
+# ---------- 前台公开 API ----------
+location /api/v1/ {
+    proxy_pass http://127.0.0.1:8000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    client_max_body_size 6m;
+}
+
+# ---------- 图片静态访问 ----------
+# alias 必须指向服务器上真实的上传目录（与 .env 的 UPLOAD_DIR 一致）
+location /uploads/ {
+    alias /opt/personal-blog/backend/uploads/;
+    expires 30d;
+    add_header Cache-Control "public";
+    access_log off;
+    try_files $uri =404;
+}
+
+# 可选：只允许内网访问 Swagger 文档
+# location = /docs {
+#     allow 100.64.0.0/10;
+#     allow 127.0.0.1;
+#     deny all;
+#     proxy_pass http://127.0.0.1:8000;
+# }

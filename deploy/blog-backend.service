@@ -1,0 +1,26 @@
+# systemd 服务示例
+# 安装步骤：
+#   sudo cp deploy/blog-backend.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now blog-backend
+#   sudo systemctl status blog-backend
+#
+# 请根据实际情况修改 User、WorkingDirectory 和路径。
+
+[Unit]
+Description=Personal Blog FastAPI Backend
+After=network.target
+
+[Service]
+Type=simple
+User=blog
+Group=blog
+WorkingDirectory=/opt/personal-blog/backend
+# 2 核 2GB 内存的服务器只启动 1 个 worker，避免内存不足
+ExecStart=/opt/personal-blog/backend/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+Restart=always
+RestartSec=5
+# 应用会自己读取 WorkingDirectory 下的 .env，这里不重复配置 EnvironmentFile
+
+[Install]
+WantedBy=multi-user.target

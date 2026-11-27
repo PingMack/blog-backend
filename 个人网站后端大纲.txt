@@ -1,0 +1,545 @@
+# 个人技术博客项目 — FastAPI 后端开发提示词（V1.2）
+
+## 一、项目背景
+
+我正在开发一个轻量级个人技术博客。
+
+请参考项目中的《个人技术博客项目开发规范》，完成 Python FastAPI 后端开发。
+
+本次只开发后端，不开发 Vue 前端。
+
+项目定位：
+
+- 个人技术博客，不是社区平台。
+- 主要实现文章发布、文章展示、分类、标签、归档和文章管理。
+- 第一版保持简单，不要过度设计。
+- 代码结构清晰，方便后续维护和扩展。
+- 文章使用 Markdown 格式编写。
+
+### 特别说明
+
+本项目是个人博客，第一版不需要登录认证系统。
+
+不需要：
+
+- 用户注册
+- 用户登录
+- JWT
+- 密码哈希
+- 管理员用户表
+- 用户权限管理
+
+但是，后台管理接口不能直接无保护地暴露到公网。
+
+部署时优先通过 Tailscale 内网访问管理接口，或者使用其他访问限制方式。
+
+## 二、技术栈
+
+必须使用：
+
+- Python 3.11+
+- FastAPI
+- MySQL 8.0
+- SQLAlchemy 2.x
+- AsyncSession 异步数据库操作
+- Pydantic v2
+- asyncmy
+- pydantic-settings
+- Uvicorn
+- pytest
+
+使用 RESTful API 风格。
+
+不要引入第一版不需要的复杂组件，例如 Redis、Elasticsearch、Celery 等。
+
+## 三、数据库设计
+
+只使用以下四张表。
+
+### 1. blog_article：文章表
+
+字段：
+
+- id：主键
+- category_id：分类 ID，可以为空
+- title：文章标题
+- slug：文章唯一标识
+- summary：文章摘要
+- content：文章正文，LONGTEXT，保存 Markdown 内容
+- cover：文章封面图片路径
+- status：文章状态，0 草稿，1 已发布
+- view_count：阅读次数，默认 0
+- published_at：发布时间
+- created_at：创建时间
+- updated_at：更新时间
+
+### 2. blog_category：分类表
+
+字段：
+
+- id：主键
+- name：分类名称，唯一
+- slug：分类唯一标识，唯一
+- description：分类描述
+- sort：排序值
+- created_at：创建时间
+- updated_at：更新时间
+
+### 3. blog_tag：标签表
+
+字段：
+
+- id：主键
+- name：标签名称，唯一
+- slug：标签唯一标识，唯一
+- created_at：创建时间
+
+### 4. blog_article_tag：文章标签关联表
+
+字段：
+
+- id：主键
+- article_id：文章 ID
+- tag_id：标签 ID
+
+要求：
+
+- 文章和标签是多对多关系。
+- article_id 和 tag_id 组合唯一。
+- 正确设置外键约束和索引。
+- 删除文章时正确处理标签关联。
+- 文章正文使用 LONGTEXT。
+- 不增加用户表、评论表、点赞表、访问记录表等。
+- 具体字段类型、长度、默认值和约束需要合理设计。
+
+## 四、文章 API 接口
+
+统一使用 `/api/v1` 前缀。
+
+### 1. 前台文章接口
+
+- GET /api/v1/articles：文章列表
+- GET /api/v1/articles/{slug}：文章详情
+
+要求：
+
+- 只能查询已发布文章。
+- 支持分页。
+- 支持按分类筛选。
+- 支持按标签筛选。
+- 支持关键词搜索文章标题。
+- 文章详情可以增加阅读次数。
+- 返回文章所属分类和标签信息。
+- 按发布时间倒序排列。
+
+### 2. 后台文章管理接口
+
+- GET /api/v1/admin/articles：文章管理列表
+- POST /api/v1/admin/articles：新增文章
+- PUT /api/v1/admin/articles/{id}：修改文章
+- DELETE /api/v1/admin/articles/{id}：删除文章
+- PATCH /api/v1/admin/articles/{id}/status：修改文章发布状态
+
+要求：
+
+- 可以查询草稿和已发布文章。
+- 支持文章新增、编辑、删除。
+- 支持 Markdown 正文。
+- 支持封面图片。
+- 支持文章分类和多个标签。
+- 支持草稿和发布状态切换。
+- 发布时设置发布时间。
+- slug 必须唯一。
+- 删除文章时同步处理文章标签关联。
+
+## 五、分类和标签 API
+
+### 1. 分类接口
+
+前台：
+
+- GET /api/v1/categories：分类列表
+- GET /api/v1/categories/{slug}：分类详情及相关文章
+
+后台：
+
+- GET /api/v1/admin/categories：分类列表
+- POST /api/v1/admin/categories：新增分类
+- PUT /api/v1/admin/categories/{id}：修改分类
+- DELETE /api/v1/admin/categories/{id}：删除分类
+
+### 2. 标签接口
+
+前台：
+
+- GET /api/v1/tags：标签列表
+- GET /api/v1/tags/{slug}：标签详情及相关文章
+
+后台：
+
+- GET /api/v1/admin/tags：标签列表
+- POST /api/v1/admin/tags：新增标签
+- PUT /api/v1/admin/tags/{id}：修改标签
+- DELETE /api/v1/admin/tags/{id}：删除标签
+
+## 六、文章归档 API
+
+- GET /api/v1/archives
+
+要求：
+
+- 按文章发布时间进行年月归档。
+- 只统计已发布文章。
+- 返回每个月的文章数量及文章基本信息。
+
+## 七、图片上传和存储设计
+
+这是项目的重要部分，请严格按照以下要求实现。
+
+### 1. 图片存储原则
+
+图片文件保存在服务器本地磁盘。
+
+MySQL 不保存图片二进制数据，只保存图片访问路径。
+
+例如：
+
+服务器目录：
+
+backend/
+uploads/
+├── covers/
+│   ├── cover_001.webp
+│   └── cover_002.jpg
+└── articles/
+    ├── image_001.png
+    ├── image_002.png
+    └── image_003.webp
+
+说明：
+
+- covers：文章封面图片。
+- articles：文章 Markdown 正文引用的图片。
+
+数据库：
+
+blog_article.cover 保存封面图片 URL 或相对路径。
+
+blog_article.content 保存 Markdown 正文，其中图片通过 URL 引用。
+
+例如：
+
+![知识库架构图](/uploads/articles/image_001.png)
+
+### 2. 图片上传接口
+
+- POST /api/v1/admin/upload
+
+要求：
+
+- 支持 jpg、jpeg、png、webp。
+- 限制图片大小，例如最大 5MB，可通过配置调整。
+- 校验文件真实类型，不能只依赖文件扩展名。
+- 使用 UUID 或随机文件名，避免文件名冲突。
+- 根据图片用途保存到 covers 或 articles 目录。
+- 返回图片访问 URL。
+- 不允许通过上传文件覆盖服务器任意文件。
+- 处理上传失败、文件名异常等情况。
+- 图片目录需要持久化，代码更新不能删除已有图片。
+
+### 3. 图片访问
+
+图片不需要每次都经过 FastAPI。
+
+生产环境优先由 Nginx 提供静态图片访问。
+
+例如：
+
+访问地址：
+
+http://你的博客域名/uploads/articles/image_001.png
+
+Nginx 将 `/uploads/` 映射到服务器的实际图片目录。
+
+请提供对应的 Nginx 配置示例，但不要擅自修改服务器现有 Nginx 配置。
+
+### 4. 图片管理注意事项
+
+- 修改文章时，不要自动删除旧图片。
+- 删除文章时，不要自动删除所有图片文件。
+- 防止误删仍然被 Markdown 正文引用的图片。
+- 图片目录需要支持备份和恢复。
+- Windows 本地开发与 Linux 服务器部署使用不同的文件存储路径，通过环境变量配置。
+
+## 八、统一 API 响应格式
+
+所有接口统一返回 JSON。
+
+成功示例：
+
+{
+  "code": 0,
+  "message": "success",
+  "data": {}
+}
+
+失败示例：
+
+{
+  "code": 40001,
+  "message": "参数错误",
+  "data": null
+}
+
+要求：
+
+- 统一成功和失败响应格式。
+- 统一异常处理。
+- 正确使用 HTTP 状态码。
+- 参数校验失败返回清晰错误信息。
+- 数据不存在返回 404。
+- slug 或名称重复返回 409。
+- 不要将所有异常都返回 HTTP 200。
+
+## 九、后端项目目录结构
+
+采用清晰、适合初学者理解的分层结构。
+
+backend/
+├── app/
+│   ├── main.py
+│   ├── core/
+│   │   ├── config.py
+│   │   └── exceptions.py
+│   ├── database/
+│   │   ├── session.py
+│   │   └── base.py
+│   ├── models/
+│   │   ├── article.py
+│   │   ├── category.py
+│   │   └── tag.py
+│   ├── schemas/
+│   │   ├── article.py
+│   │   ├── category.py
+│   │   └── tag.py
+│   ├── routers/
+│   │   ├── article.py
+│   │   ├── category.py
+│   │   ├── tag.py
+│   │   ├── archive.py
+│   │   └── upload.py
+│   ├── services/
+│   ├── repositories/
+│   └── utils/
+├── uploads/
+│   ├── covers/
+│   └── articles/
+├── scripts/
+│   ├── init_db.py
+│   └── init_data.py
+├── tests/
+├── .env.example
+├── .gitignore
+├── requirements.txt
+└── README.md
+
+各层职责：
+
+- routers：接收 HTTP 请求、参数校验、返回响应。
+- schemas：Pydantic 请求和响应模型。
+- services：处理业务逻辑。
+- repositories：负责数据库查询和操作。
+- models：SQLAlchemy ORM 数据模型。
+- database：数据库连接和 Session 管理。
+- core：环境配置和异常处理。
+- utils：通用工具函数。
+
+不要把所有代码写在 main.py 中。
+
+不要为了分层而过度设计，简单业务保持简单。
+
+## 十、数据库初始化要求
+
+请提供数据库初始化脚本。
+
+要求：
+
+1. 支持连接已经创建好的 MySQL 数据库。
+2. 自动创建四张博客数据表。
+3. 提供独立的数据库初始化命令。
+4. 提供可选的初始分类和标签数据。
+5. 不要在每次启动 FastAPI 时自动删除或重建数据表。
+6. 不要覆盖已有文章数据。
+7. 考虑后续数据库结构升级，可以使用 Alembic 管理迁移。
+
+预期命令：
+
+python scripts/init_db.py
+
+数据库创建和数据库表创建是两个不同步骤，请在 README 中分别说明。
+
+## 十一、代码开发要求
+
+1. 使用 SQLAlchemy 2.x 声明式模型。
+2. 使用异步数据库连接和 AsyncSession。
+3. 使用 FastAPI Depends 管理数据库 Session。
+4. 正确处理数据库事务提交和回滚。
+5. 使用 Pydantic v2 进行参数校验。
+6. 所有数据库配置通过环境变量管理。
+7. 不允许在代码中硬编码数据库密码。
+8. 不要将业务逻辑全部写在路由函数中。
+9. 合理使用类型注解。
+10. 添加必要的注释，方便 Python 初学者理解。
+11. 提供数据库建表脚本。
+12. 提供启动命令和测试说明。
+13. 不要引入不必要的第三方组件。
+14. 不需要用户认证和权限系统。
+
+## 十二、Windows 本地开发与 ECS 部署
+
+本地开发环境：
+
+- Windows
+- Python 3.11+
+- MySQL 8.0
+- Vue3 前端后续单独开发
+
+服务器环境：
+
+- 阿里云 Alibaba Cloud Linux 3
+- 2 核 CPU
+- 2GB 内存
+- 已安装 Podman
+- 已运行 Nginx
+- 80 端口已经被现有网站使用，不能覆盖原有配置。
+- 已经配置 Tailscale 内网连接。
+
+部署要求：
+
+1. FastAPI 默认监听 8000 端口。
+2. 生产环境可以监听 127.0.0.1:8000，由 Nginx 反向代理。
+3. MySQL 只允许本机或内网访问，不暴露公网。
+4. 图片上传目录需要持久化。
+5. 不要在代码中写死 Windows 本地路径。
+6. 兼容 Windows 本地开发和 Linux 服务器部署。
+7. 不要修改现有 Nginx 网站配置。
+8. 管理接口不能直接暴露公网，优先通过 Tailscale 内网访问。
+9. 前台公开接口和后台管理接口需要在路由和部署层面清晰区分。
+10. 考虑 2 核 2GB 内存限制，避免启动多个不必要的进程。
+
+## 十三、开发阶段
+
+请按照以下顺序开发。
+
+### 第一阶段：项目初始化
+
+- 创建 FastAPI 项目。
+- 配置环境变量。
+- 配置 MySQL 异步连接。
+- 创建 SQLAlchemy ORM 模型。
+- 创建四张数据库表。
+- 提供数据库建表脚本。
+- 测试数据库连接。
+
+### 第二阶段：文章管理
+
+- 文章列表。
+- 文章详情。
+- 新增文章。
+- 修改文章。
+- 删除文章。
+- 草稿和发布状态管理。
+- 文章分页及筛选。
+
+### 第三阶段：分类和标签
+
+- 分类 CRUD。
+- 标签 CRUD。
+- 文章与标签关联。
+- 分类和标签下的文章查询。
+
+### 第四阶段：归档和图片上传
+
+- 文章年月归档。
+- 图片上传。
+- 图片本地存储。
+- 图片访问 URL。
+- Nginx 静态资源配置示例。
+
+### 第五阶段：测试和部署准备
+
+- 使用 pytest 测试核心接口。
+- 完善 Swagger 文档。
+- 提供启动命令。
+- 提供 Linux 部署说明。
+- 提供数据库初始化说明。
+- 提供图片备份和恢复说明。
+
+## 十四、部署辅助文件
+
+请在项目开发完成后提供：
+
+### 1. .env.example
+
+包含：
+
+- MySQL_HOST
+- MySQL_PORT
+- MySQL_USER
+- MySQL_PASSWORD
+- MySQL_DATABASE
+- UPLOAD_DIR
+- IMAGE_BASE_URL
+
+不要填写真实密码。
+
+### 2. init_db.py
+
+用于初始化四张数据库表。
+
+### 3. README.md
+
+需要说明：
+
+- Python 环境准备。
+- 安装依赖。
+- MySQL 数据库创建。
+- 数据库表初始化。
+- 本地启动 FastAPI。
+- Swagger 接口文档访问。
+- 图片上传和访问方式。
+- ECS 部署步骤。
+
+### 4. deploy.sh
+
+提供 Linux 部署辅助脚本。
+
+可以包含：
+
+- 安装或检查 Python 环境。
+- 安装项目依赖。
+- 检查环境变量。
+- 创建必要目录。
+- 提示数据库初始化。
+- 重启 FastAPI 服务（如果已配置 systemd）。
+
+不要在脚本中自动删除数据库、图片目录或已有数据。
+
+## 十五、当前执行要求
+
+现在先不要直接实现全部功能。
+
+请先执行：
+
+1. 检查当前工作区文件。
+2. 阅读项目中的《个人技术博客项目开发规范》。
+3. 根据本提示词规划后端目录结构。
+4. 输出四张表对应的 SQLAlchemy ORM 模型设计。
+5. 输出 Python 依赖清单。
+6. 输出 MySQL 异步连接配置方案。
+7. 输出完整 API 接口清单。
+8. 说明图片上传和本地存储方案。
+9. 说明 Windows 本地开发和 Linux 部署的差异。
+10. 检查后台管理接口的安全访问方案。
+11. 给出数据库初始化和服务器部署方案。
+

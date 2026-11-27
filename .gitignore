@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# 虚拟环境
+.venv/
+venv/
+
+# 环境变量（含数据库密码，禁止提交）
+.env
+
+# IDE
+.idea/
+.vscode/
+
+# 本地数据库文件（测试用）
+*.db
+*.sqlite3
+
+# 上传的图片不提交，但保留目录结构
+uploads/*
+!uploads/covers/
+!uploads/articles/
+uploads/covers/*
+uploads/articles/*
+!uploads/covers/.gitkeep
+!uploads/articles/.gitkeep

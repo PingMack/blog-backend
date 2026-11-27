@@ -1,0 +1,25 @@
+# 可选的 Podman / Docker 镜像（服务器已安装 Podman 时使用）
+# 构建：podman build -t personal-blog-backend -f deploy/Containerfile .
+# 运行：见 README 的「Podman 部署（可选）」章节
+
+FROM python:3.11-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    UPLOAD_DIR=/app/uploads
+
+WORKDIR /app
+
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY app ./app
+COPY scripts ./scripts
+
+# 图片目录必须通过 volume 挂载持久化，不能只放在容器内
+RUN mkdir -p uploads/covers uploads/articles
+
+EXPOSE 8000
+
+# 2 核 2GB 的服务器只启动 1 个 worker
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
