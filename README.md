@@ -83,6 +83,8 @@ backend/
 │   ├── create_database.sql     # 创建数据库（可选）
 │   ├── init_db.py              # 创建四张数据表（幂等）
 │   └── init_data.py            # 示例分类/标签/文章（幂等）
+├── docs/
+│   └── API.md                  # 接口文档（全部接口、参数、示例）
 ├── tests/                      # pytest 测试（SQLite，不依赖 MySQL）
 ├── deploy/
 │   ├── nginx-blog.conf.example # Nginx 配置示例
@@ -265,6 +267,7 @@ python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 - Swagger 文档：<http://127.0.0.1:8000/docs>
 - ReDoc：<http://127.0.0.1:8000/redoc>
 - 健康检查：<http://127.0.0.1:8000/api/v1/health>
+- 离线接口文档：[docs/API.md](docs/API.md)
 
 ---
 
